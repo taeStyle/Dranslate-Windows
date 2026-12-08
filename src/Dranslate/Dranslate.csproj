@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <AssemblyName>Dranslate</AssemblyName>
+    <RootNamespace>Dranslate</RootNamespace>
+    <Product>Dranslate</Product>
+    <Version>0.1.0</Version>
+    <Copyright>MIT License</Copyright>
+    <!-- WPF Fluent 테마(ThemeMode)는 아직 시험 기능이라 경고를 끈다 -->
+    <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <!-- WinForms 의 이름(Application, Button 등)이 WPF 와 겹치지 않게, NotifyIcon 만 따로 쓴다 -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\AppIcon64.png" />
+    <Resource Include="Assets\AppIcon.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Dranslate.Core\Dranslate.Core.csproj" />
+  </ItemGroup>
+
+</Project>

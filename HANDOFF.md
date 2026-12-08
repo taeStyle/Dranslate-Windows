@@ -47,3 +47,10 @@
 - 실제로 켜서 메모장, 브라우저, PDF 같은 곳에서 드래그, 단축키, 창 위치를 확인한다.
 - 한국어로 커밋하고 이 비공개 저장소에 올린다.
 - 마무리는 한국어로, 된 것과 남은 것, 사용자가 할 일을 적는다.
+
+## 진행 상황 (2026-12-08)
+- 기본 번역 엔진: 사용자가 **Gemini만** 쓰기로 정했다. 오프라인 모델(Firefox 번역 등)은 2단계 후보.
+- .NET 8 SDK가 없어서 .NET 10(LTS)으로 만들었다. WPF Fluent 테마(`ThemeMode="System"`)를 쓴다.
+- 언어 알아내기: Windows에는 맥의 NLLanguageRecognizer 같은 것이 없어서 `LanguageDetector`(문자 체계 + 자주 나오는 낱말)로 가늠한다.
+- 확인한 것: Core 시험 72개, 메모장에서 드래그 → 버튼 → 번역, 더블클릭, Ctrl+Alt+E, 전체 복사, Esc, 설정 창, 단일 exe(publish).
+- 아직 직접 확인하지 못한 것: 브라우저(Edge/Chrome)와 PDF에서의 드래그, Ctrl+C로 읽기(UI Automation이 안 되는 앱), 어두운 모드, 배율이 다른 모니터.

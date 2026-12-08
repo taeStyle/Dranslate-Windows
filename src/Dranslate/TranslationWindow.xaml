@@ -1,0 +1,120 @@
+<Window x:Class="Dranslate.TranslationWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Dranslate" Width="380" Height="200"
+        WindowStyle="None" ResizeMode="CanResize" ShowInTaskbar="False" Topmost="True"
+        ShowActivated="True" Background="{DynamicResource Bg}" UseLayoutRounding="True"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Malgun Gothic">
+    <WindowChrome.WindowChrome>
+        <!-- 테두리와 제목 표시줄은 없애되, Windows 11 의 그림자와 둥근 모서리는 남긴다 -->
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+    <Window.Resources>
+        <Style x:Key="Bar" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource Fg}" />
+            <Setter Property="Background" Value="{DynamicResource Btn}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="B" Background="{TemplateBinding Background}" CornerRadius="5" Padding="9,4">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="{DynamicResource BtnHover}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Link" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44" />
+            <RowDefinition Height="1" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="30" />
+        </Grid.RowDefinitions>
+
+        <!-- 위 막대: 언어, 복사 버튼, 닫기. 글이 길어 스크롤해도 늘 보인다. 끌어서 창을 옮길 수 있다. -->
+        <DockPanel x:Name="Header" Grid.Row="0" Margin="12,0,8,0" Background="Transparent"
+                   MouseLeftButtonDown="Header_MouseDown">
+            <Button x:Name="CloseButton" DockPanel.Dock="Right" Style="{StaticResource Bar}" Background="Transparent"
+                    Margin="4,0,0,0" Click="Close_Click" Padding="0">
+                <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11"
+                           Foreground="{DynamicResource Sub}" />
+            </Button>
+            <Button x:Name="CopySelButton" DockPanel.Dock="Right" Style="{StaticResource Bar}" Margin="6,0,0,0"
+                    Click="CopySel_Click" />
+            <Button x:Name="CopyAllButton" DockPanel.Dock="Right" Style="{StaticResource Bar}" Click="CopyAll_Click">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="CopyAllIcon" Text="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBlock x:Name="CopyAllText" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <StackPanel x:Name="LangPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="SourceLabel" Foreground="{DynamicResource Sub}" FontSize="12"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="110" />
+                <TextBlock Text="&#xE72A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10"
+                           Foreground="{DynamicResource Sub}" VerticalAlignment="Center" Margin="6,1,4,0" />
+                <ComboBox x:Name="TargetBox" FontSize="12" MinWidth="90" MinHeight="26" Padding="8,2,4,2"
+                          VerticalAlignment="Center" SelectionChanged="Target_Changed" />
+            </StackPanel>
+        </DockPanel>
+
+        <Rectangle Grid.Row="1" Fill="{DynamicResource Line}" />
+
+        <Grid Grid.Row="2" Margin="16,12,10,12">
+            <StackPanel x:Name="BusyPanel" Orientation="Horizontal" VerticalAlignment="Top">
+                <ProgressBar IsIndeterminate="True" Width="48" Height="4" VerticalAlignment="Center" />
+                <TextBlock x:Name="BusyText" Foreground="{DynamicResource Sub}" FontSize="13" Margin="8,0,0,0" />
+            </StackPanel>
+            <StackPanel x:Name="ErrorPanel" VerticalAlignment="Top" Margin="0,0,6,0">
+                <TextBlock x:Name="ErrorText" Foreground="{DynamicResource Fg}" FontSize="13" TextWrapping="Wrap" />
+                <Button x:Name="SettingsButton" Style="{StaticResource Bar}" HorizontalAlignment="Left"
+                        Margin="0,10,0,0" Click="Settings_Click" />
+            </StackPanel>
+            <TextBox x:Name="ResultBox" IsReadOnly="True" TextWrapping="Wrap" FontSize="14"
+                     Foreground="{DynamicResource Fg}" Background="Transparent" BorderThickness="0"
+                     SelectionBrush="{DynamicResource Select}" SelectionOpacity="0.6"
+                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                     IsInactiveSelectionHighlightEnabled="True" SelectionChanged="Result_SelectionChanged">
+                <TextBox.Template>
+                    <ControlTemplate TargetType="TextBox">
+                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False" />
+                    </ControlTemplate>
+                </TextBox.Template>
+            </TextBox>
+        </Grid>
+
+        <!-- 아래 줄: 어떤 번역을 썼는지 -->
+        <DockPanel Grid.Row="3" Margin="12,0,12,0">
+            <Button x:Name="FooterLink" DockPanel.Dock="Right" Style="{StaticResource Link}" FontSize="11"
+                    VerticalAlignment="Center" Click="Retry_Click" />
+            <TextBlock x:Name="FooterText" Foreground="{DynamicResource Sub}" FontSize="11" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+    </Grid>
+</Window>
