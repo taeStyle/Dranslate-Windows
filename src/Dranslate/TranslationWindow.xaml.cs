@@ -176,16 +176,23 @@ public partial class TranslationWindow : Window
         updatingTarget = false;
     }
 
+    /// <summary>재어 본 높이가 실제로 그린 높이보다 모자랄 때 더하는 높이(DIP).</summary>
+    private double grow;
+    private int growTries;
+
     /// <summary>글 길이에 맞춰 창 크기를 정하고, 고른 글 옆에 둔다.</summary>
-    private void Layout()
+    private void Layout() => Layout(false);
+
+    private void Layout(bool correcting)
     {
+        if (!correcting) { grow = 0; growTries = 0; }
         var text = result.Length > 0 ? result : error ?? source;
         var p = pointer ?? new PointD(anchor.MidX, anchor.MidY);
         var (work, scale) = Native.Monitor((int)p.X, (int)p.Y);
         // 계산은 그 모니터의 DIP 로 한다
         var screen = new RectD(work.Left, work.Top, work.Width, work.Height).Scale(1 / scale);
         var extra = error != null ? (SettingsButton.Visibility == Visibility.Visible ? 40 : 0) : 0;
-        var size = Placement.Size(TextWidth(text), w => TextHeight(text, w), Chrome + extra, TextPadding, screen);
+        var size = Placement.Size(TextWidth(text), w => TextHeight(text, w), Chrome + extra + grow, TextPadding, screen);
         var o = Placement.Origin(size, anchor.Scale(1 / scale), screen, pointer is { } pp ? new PointD(pp.X / scale, pp.Y / scale) : null);
 
         var h = new WindowInteropHelper(this).Handle;
@@ -194,6 +201,21 @@ public partial class TranslationWindow : Window
         // 먼저 옮겨서 그 모니터의 배율을 받게 한 뒤 크기를 정한다
         Native.SetWindowPos(h, Native.HWND_TOPMOST, x, y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         Native.SetWindowPos(h, Native.HWND_TOPMOST, x, y, cw, ch, Native.SWP_NOACTIVATE);
+        App.Log($"layout scale={scale} size={size} px={cw}x{ch}");
+        // 글꼴과 줄 간격 때문에 미리 잰 높이가 실제보다 작을 수 있다. 그려 본 뒤 넘치면, 최대 크기 안에서 창을 키운다.
+        var max = Placement.MaxSize(screen).Height;
+        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
+        {
+            App.Log($"after window={ActualWidth:F0}x{ActualHeight:F0} box={ResultBox.ActualWidth:F0}x{ResultBox.ActualHeight:F0} extent={ResultBox.ExtentHeight:F0} viewport={ResultBox.ViewportHeight:F0}");
+            if (ResultBox.Visibility != Visibility.Visible) return;
+            var over = ResultBox.ExtentHeight - ResultBox.ViewportHeight;
+            if (over > 0.5 && size.Height < max && growTries < 3)
+            {
+                growTries++;
+                grow += over + 2;
+                Layout(true);
+            }
+        });
     }
 
     private TextBlock Measurer(double? width) => new()
@@ -233,7 +255,7 @@ public partial class TranslationWindow : Window
         tb.ApplyTemplate();
         tb.Measure(new Size(Math.Max(10, width), double.PositiveInfinity));
         // 창 테두리와 반올림으로 마지막 줄 아래가 잘리지 않게 조금 남긴다
-        return tb.DesiredSize.Height + 12;
+        return tb.DesiredSize.Height + 8;
     }
 
     // MARK: 버튼

@@ -99,12 +99,15 @@ public partial class App : Application
 
         MakeTray();
 
-        // 개발할 때: --try "글" 로 화면 가운데 글을 번역해 본다
+        // 개발할 때: --try "글" 로 화면 가운데 글을 번역해 본다. --at X,Y 를 주면 그 점이 있는 모니터에서.
         var args = e.Args;
         var i = Array.IndexOf(args, "--try");
         if (i >= 0 && i + 1 < args.Length)
         {
             Native.GetCursorPos(out var c);
+            var at = Array.IndexOf(args, "--at");
+            if (at >= 0 && at + 1 < args.Length && args[at + 1].Split(',') is [var ax, var ay]
+                && int.TryParse(ax, out var px) && int.TryParse(ay, out var py)) { c.X = px; c.Y = py; }
             var (work, _) = Native.Monitor(c.X, c.Y);
             var cx = work.Left + work.Width / 2.0; var cy = work.Top + work.Height / 2.0;
             translation.Show(new Grab(args[i + 1], new RectD(cx - 150, cy, 300, 40)));
