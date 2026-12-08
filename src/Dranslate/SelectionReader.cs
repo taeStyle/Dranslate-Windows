@@ -34,6 +34,7 @@ internal static class SelectionReader
         if (fg == IntPtr.Zero || IsOurs(fg)) return null;
 
         var focused = AutomationElement.FocusedElement;
+        App.Log($"uia fg={ClassName(fg)} focus={Describe(focused)} pressed={pressedAt}");
         if (focused != null && focused.Current.ProcessId == Environment.ProcessId) return null;
 
         // 글을 고른 곳(포커스가 있는 곳)과 그 위쪽에서 TextPattern 을 찾는다.
@@ -41,6 +42,7 @@ internal static class SelectionReader
         var hit = FromFocus(focused, pressedAt);
         if (hit == null && at is { } p)
         {
+            App.Log("uia focus: none, trying point");
             try { hit = FromElement(AutomationElement.FromPoint(new Point(p.X, p.Y)), pressedAt); }
             catch (ElementNotAvailableException) { }
         }
@@ -58,6 +60,7 @@ internal static class SelectionReader
             if (el.Current.ProcessId == Environment.ProcessId) return null;
             if (el.TryGetCurrentPattern(TextPattern.Pattern, out var pat) && pat is TextPattern tp)
             {
+                App.Log($"uia  text pattern at depth {depth}: {Describe(el)}");
                 var g = FromPattern(el, tp, pressedAt);
                 if (g != null) return g;
             }
@@ -72,14 +75,18 @@ internal static class SelectionReader
         if (pressedAt is { } pa)
         {
             var b = el.Current.BoundingRectangle;
-            if (!b.IsEmpty && b.Width > 1 && !new RectD(b.X, b.Y, b.Width, b.Height).Inflate(4).Contains(pa)) return null;
+            if (!b.IsEmpty && b.Width > 1 && !new RectD(b.X, b.Y, b.Width, b.Height).Inflate(4).Contains(pa))
+            {
+                App.Log($"uia  pressed point outside box {b}");
+                return null;
+            }
         }
-        if (tp.SupportedTextSelection == SupportedTextSelection.None) return null;
+        if (tp.SupportedTextSelection == SupportedTextSelection.None) { App.Log("uia  no selection support"); return null; }
         TextPatternRange[] ranges;
         try { ranges = tp.GetSelection(); }
         catch (InvalidOperationException) { return null; }
         var text = string.Join("\n", ranges.Select(r => r.GetText(20000)).Where(s => !string.IsNullOrEmpty(s))).Trim();
-        if (text.Length == 0) return null;
+        if (text.Length == 0) { App.Log($"uia  empty selection ({ranges.Length} ranges)"); return null; }
 
         RectD? rect = null;
         foreach (var r in ranges)
@@ -94,7 +101,71 @@ internal static class SelectionReader
                 rect = rect is { } u ? u.Union(rd) : rd;
             }
         }
+        App.Log($"uia  read {text.Length} chars, rect={rect}");
         return new Grab(text, rect);
+    }
+
+    /// <summary>
+    /// 브라우저(Edge, Chrome)의 PDF 보기인지. 이 보기는 고른 글을 UI Automation 으로 알려 주지 않아서,
+    /// 드래그했을 때도 Ctrl+C 로 읽어야 한다. 창 제목이나 문서 주소에 ".pdf" 가 있으면 PDF 로 본다.
+    /// </summary>
+    public static async Task<bool> IsBrowserPdfAsync(PointD at)
+    {
+        var task = Task.Run(() =>
+        {
+            try { return IsBrowserPdf(at); }
+            catch (Exception e) when (e is ElementNotAvailableException or InvalidOperationException
+                                          or System.Runtime.InteropServices.COMException or ArgumentException) { return false; }
+        });
+        var done = await Task.WhenAny(task, Task.Delay(1000));
+        return done == task && task.Result;
+    }
+
+    private static bool IsBrowserPdf(PointD at)
+    {
+        var fg = GetForegroundWindow();
+        if (fg == IntPtr.Zero || IsOurs(fg) || ClassName(fg) != "Chrome_WidgetWin_1") return false;
+        if (WindowTitle(fg).Contains(".pdf", StringComparison.OrdinalIgnoreCase)) { App.Log("pdf: title"); return true; }
+        // 제목에 파일 이름이 없으면, 마우스 아래 문서들의 주소를 본다
+        var el = AutomationElement.FromPoint(new Point(at.X, at.Y));
+        var walker = TreeWalker.ControlViewWalker;
+        for (var depth = 0; el != null && depth < 12; depth++)
+        {
+            if (el.Current.ControlType == ControlType.Document
+                && el.TryGetCurrentPattern(ValuePattern.Pattern, out var vp) && vp is ValuePattern v)
+            {
+                var url = v.Current.Value ?? "";
+                var path = url.Split('?', '#')[0];
+                if (path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
+                    || url.Contains("pdf", StringComparison.OrdinalIgnoreCase) && url.StartsWith("chrome-extension:"))
+                {
+                    App.Log("pdf: document address");
+                    return true;
+                }
+            }
+            el = walker.GetParent(el);
+        }
+        App.Log("pdf: no");
+        return false;
+    }
+
+    private static string WindowTitle(IntPtr hwnd)
+    {
+        var sb = new System.Text.StringBuilder(512);
+        GetWindowText(hwnd, sb, sb.Capacity);
+        return sb.ToString();
+    }
+
+    /// <summary>기록용 요소 설명. 글 내용은 적지 않는다.</summary>
+    private static string Describe(AutomationElement? e)
+    {
+        if (e == null) return "null";
+        try
+        {
+            var c = e.Current;
+            return $"{c.ControlType.ProgrammaticName.Replace("ControlType.", "")}/{c.ClassName}/{c.FrameworkId} box={c.BoundingRectangle}";
+        }
+        catch (ElementNotAvailableException) { return "gone"; }
     }
 
     // MARK: Ctrl+C 로 읽기

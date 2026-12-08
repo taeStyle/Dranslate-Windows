@@ -24,9 +24,12 @@ public partial class App : Application
     private TranslationWindow? translation;
     private SettingsWindow? settingsWindow;
     private Grab? pending;
+    /// <summary>true 면 pending 의 글을 아직 읽지 않았다(브라우저 PDF). 번역 버튼을 누를 때 Ctrl+C 로 읽는다.</summary>
+    private bool pendingNeedsCopy;
     private Shortcut? registered;
     private bool? registeredOn;
     private bool paused;
+    private int dragSerial;
 
     /// <summary>단축키를 다른 앱이 이미 쓰고 있으면 true. 설정 창에서 알려 준다.</summary>
     public bool ShortcutTaken { get; private set; }
@@ -82,12 +85,12 @@ public partial class App : Application
         bubble.Clicked += () =>
         {
             bubble.HideBubble();
-            if (pending != null) translation.Show(pending);
+            _ = OpenPending();
         };
 
         watcher = new MouseWatcher(Dispatcher);
         watcher.Selected += OnDragged;
-        watcher.OtherInput += p => { if (!bubble.Contains(p)) bubble.HideBubble(); };
+        watcher.OtherInput += p => { dragSerial++; if (!bubble.Contains(p)) bubble.HideBubble(); };
         watcher.Start();
 
         hotKey = new HotKey();
@@ -187,12 +190,41 @@ public partial class App : Application
     {
         if (Settings.DragMode == DragMode.Off) return;
         if (translation!.Contains(start) || bubble!.Contains(start)) return;
-        // 앱이 고른 글을 정리할 틈을 조금 준다
+        var my = ++dragSerial;
+        App.Log("drag");
+        // 앱이 고른 글을 정리할 틈을 조금 준다. 그 사이 다른 곳을 누르면 그만둔다.
         await Task.Delay(120);
+        if (my != dragSerial) return;
         var g = await SelectionReader.ReadAsync(start, up);
-        if (g == null) return;
         var fallback = new RectD(Math.Min(start.X, up.X), Math.Min(start.Y, up.Y) - 10,
                                  Math.Max(Math.Abs(up.X - start.X), 2), Math.Abs(up.Y - start.Y) + 20);
+        if (g == null && my == dragSerial)
+        {
+            if (await SelectionReader.IsBrowserPdfAsync(up))
+            {
+                // 브라우저의 PDF 보기는 고른 글을 알려 주지 않는다. 단축키처럼 Ctrl+C 로 읽고 클립보드를 되돌린다.
+                if (my != dragSerial) return;
+                if (Settings.DragMode == DragMode.Button)
+                {
+                    // Ctrl+C 를 보내면 Edge 가 띄운 메뉴가 닫힌다. 그래서 번역 버튼을 누를 때까지 미룬다.
+                    pending = new Grab("", fallback, up);
+                    pendingNeedsCopy = true;
+                    bubble!.ShowNear(up);
+                    return;
+                }
+                var text = await SelectionReader.CopySelectionAsync();
+                App.Log(text != null ? $"pdf: copied {text.Length} chars" : "pdf: nothing copied");
+                if (text != null) g = new Grab(text, null);
+            }
+            else
+            {
+                // 고른 글을 늦게 알려 주는 앱을 위해 한 번 더 읽어 본다
+                await Task.Delay(250);
+                if (my != dragSerial) return;
+                g = await SelectionReader.ReadAsync(start, up);
+            }
+        }
+        if (g == null || my != dragSerial) return;
         // 앱에 따라 엉뚱하게 큰 사각형을 주기도 한다. 마우스를 뗀 곳이 그 안에 없으면 끈 자리로 대신한다.
         var rect = g.Rect is { } r && r.Inflate(40).Contains(up) ? r : fallback;
         var grab = g with { Rect = rect, Pointer = up };
@@ -200,8 +232,28 @@ public partial class App : Application
         else
         {
             pending = grab;
+            pendingNeedsCopy = false;
             bubble!.ShowNear(up);
         }
+    }
+
+    /// <summary>번역 버튼을 눌렀다. 아직 읽지 않은 글이면 지금 Ctrl+C 로 읽는다(버튼은 포커스를 가져가지 않아서 고른 글이 그대로 있다).</summary>
+    private async Task OpenPending()
+    {
+        if (pending is not { } g) return;
+        if (pendingNeedsCopy)
+        {
+            pendingNeedsCopy = false;
+            var text = await SelectionReader.CopySelectionAsync();
+            App.Log(text != null ? $"pdf: copied {text.Length} chars on click" : "pdf: nothing copied on click");
+            if (text == null)
+            {
+                translation!.ShowMessage(T("번역할 글을 먼저 드래그해서 골라 주세요.", "Select some text first, then try again."), g.Pointer ?? default);
+                return;
+            }
+            g = g with { Text = text };
+        }
+        translation!.Show(g);
     }
 
     /// <summary>단축키나 메뉴로 부를 때. 고른 글을 읽고, 읽을 수 없으면 Ctrl+C 로 복사해서 읽는다.</summary>
@@ -211,6 +263,7 @@ public partial class App : Application
         Native.GetCursorPos(out var c);
         var mouse = new PointD(c.X, c.Y);
         var g = await SelectionReader.ReadAsync();
+        App.Log(g != null ? "hotkey: read with UI Automation" : "hotkey: trying Ctrl+C");
         if (g != null)
         {
             translation!.Show(g with { Pointer = mouse });

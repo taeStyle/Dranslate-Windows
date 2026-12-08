@@ -50,6 +50,7 @@ Windows 11(x64)이 필요합니다. .NET을 따로 설치할 필요는 없습니
 ## 알아 둘 점
 
 - 글은 Windows의 UI Automation으로 읽습니다. 메모장, 브라우저(Edge, Chrome), Word 등 대부분의 앱에서 됩니다. 그림 속 글자나 게임처럼 고른 글을 알려 주지 않는 곳에서는 드래그 버튼이 뜨지 않으니 단축키를 쓰세요.
+- Edge·Chrome에서 연 PDF는 고른 글을 알려 주지 않습니다. 그래서 PDF에서는 드래그하면 Edge 자체 메뉴와 함께 번역 버튼이 뜨고, **번역 버튼을 누를 때** Ctrl+C로 복사해 읽은 뒤 클립보드를 되돌립니다. 이때 고른 글이 클립보드 기록(Win+V)에 남을 수 있습니다. 설정에서 '바로 번역 창 열기'를 고르면 드래그하자마자 복사하므로 Edge 메뉴는 닫힙니다.
 - 관리자 권한으로 돌고 있는 앱 안에서는 Windows가 막아서 글을 읽지 못합니다.
 - 폴란드어 등 일부 자판에서는 오른쪽 Alt(AltGr)가 Ctrl+Alt와 같아서, AltGr+E로 글자를 칠 때 단축키가 겹칠 수 있습니다. 그럴 때는 설정에서 단축키를 바꾸세요.
 
@@ -65,7 +66,7 @@ dotnet test
 
 - `src/Dranslate.Core`: 화면과 상관없는 계산(언어 목록과 목표 언어 규칙, 언어 알아내기, 창 위치와 크기, 단축키, Gemini 요청과 응답, 설정). `tests/`의 xUnit 시험으로 확인합니다.
 - `src/Dranslate`: WPF 앱(트레이, 마우스 훅, 단축키, UI Automation, 번역 창, 설정 창).
-- 개발할 때: `Dranslate.exe --try "글"`은 화면 가운데 글을 번역해 보고, `--log`는 `%LOCALAPPDATA%\Dranslate\debug.log`에 창이 열리고 닫힌 기록을 남깁니다(글 내용은 적지 않습니다).
+- 개발할 때: `Dranslate.exe --try "글"`은 화면 가운데 글을 번역해 보고, `--log`는 `%LOCALAPPDATA%\Dranslate\debug.log`에 드래그, 글 읽기 경로, 창이 열리고 닫힌 기록을 남깁니다(글 내용은 적지 않습니다).
 - 아이콘은 `tools/make-icon.ps1`로 `ref/AppIcon.png`에서 만듭니다.
 
 ## 라이선스

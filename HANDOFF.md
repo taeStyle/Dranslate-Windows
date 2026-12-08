@@ -53,4 +53,5 @@
 - .NET 8 SDK가 없어서 .NET 10(LTS)으로 만들었다. WPF Fluent 테마(`ThemeMode="System"`)를 쓴다.
 - 언어 알아내기: Windows에는 맥의 NLLanguageRecognizer 같은 것이 없어서 `LanguageDetector`(문자 체계 + 자주 나오는 낱말)로 가늠한다.
 - 확인한 것: Core 시험 72개, 메모장에서 드래그 → 버튼 → 번역, 더블클릭, Ctrl+Alt+E, 전체 복사, Esc, 설정 창, 단일 exe(publish).
-- 아직 직접 확인하지 못한 것: 브라우저(Edge/Chrome)와 PDF에서의 드래그, Ctrl+C로 읽기(UI Automation이 안 되는 앱), 어두운 모드, 배율이 다른 모니터.
+- 사용자가 확인: Edge/Chrome 드래그와 단축키, Edge PDF(드래그 → Edge 메뉴와 번역 버튼이 함께 뜨고, 버튼을 누를 때 Ctrl+C로 읽음).
+- 아직 직접 확인하지 못한 것: Ctrl+C로 읽기(UI Automation이 안 되는 앱), 어두운 모드, 배율이 다른 모니터.
