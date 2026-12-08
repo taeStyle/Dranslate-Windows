@@ -1,6 +1,8 @@
 # Dranslate for Windows (드랜슬레이트)
 
-맥용 [Dranslate](https://github.com/taeStyle/Dranslate)의 Windows 11 버전입니다. (비공개, 작업 중)
+맥용 [Dranslate](https://github.com/taeStyle/Dranslate)의 Windows 11 버전입니다.
+
+**소개 페이지:** [itchworks.net/dranslate](https://itchworks.net/dranslate) · **내려받기:** [Releases](https://github.com/taeStyle/Dranslate-Windows/releases/latest)
 
 어디서든 글을 드래그해 고르면 바로 옆 작은 창에 번역이 뜹니다. 이름은 *Drag*(드래그)와 *Translate*(번역)를 합친 말입니다.
 
