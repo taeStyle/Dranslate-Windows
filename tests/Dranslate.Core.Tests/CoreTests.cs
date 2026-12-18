@@ -239,10 +239,44 @@ public class GeminiTests
         Assert.Equal("say \"hi\"\n", doc.RootElement.GetProperty("contents")[0].GetProperty("parts")[0].GetProperty("text").GetString());
     }
 
+    [Fact]
+    public void ReplyInstructionHasLanguageToneAndMessage()
+    {
+        var s = Gemini.ReplyInstruction("en", "Hey, you free tonight?");
+        Assert.Contains("English", s);
+        Assert.Contains("tone", s);
+        Assert.Contains("translation only", s);
+        Assert.EndsWith("Hey, you free tonight?", s);
+    }
+
+    [Fact]
+    public void BodyUsesReplyInstructionOnlyWithContext()
+    {
+        static string Sys(string body)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            return doc.RootElement.GetProperty("systemInstruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+        }
+        var reply = Gemini.Body("좋아, 8시에 봐", "en", null, replyTo: "Wanna grab dinner? \"8pm\"");
+        Assert.Equal(Gemini.ReplyInstruction("en", "Wanna grab dinner? \"8pm\""), Sys(reply));
+        using (var doc = System.Text.Json.JsonDocument.Parse(reply))
+            Assert.Equal("좋아, 8시에 봐", doc.RootElement.GetProperty("contents")[0].GetProperty("parts")[0].GetProperty("text").GetString());
+        Assert.Equal(Gemini.Instruction("en"), Sys(Gemini.Body("좋아", "en", null)));
+    }
+
     [Fact] public void ChunkKeepsSpaces() =>
         Assert.Equal(" 안녕", Gemini.Chunk("""{"candidates":[{"content":{"parts":[{"text":" 안녕"}]}}]}"""));
 
     [Fact] public void ChunkIgnoresJunk() => Assert.Equal("", Gemini.Chunk("[DONE]"));
+
+    [Fact]
+    public void FinishReasonReadsLastChunk()
+    {
+        Assert.Equal("STOP", Gemini.FinishReason("""{"candidates":[{"content":{"parts":[{"text":"."}]},"finishReason":"STOP"}]}"""));
+        Assert.Equal("BLOCKED:SAFETY", Gemini.FinishReason("""{"promptFeedback":{"blockReason":"SAFETY"}}"""));
+        Assert.Null(Gemini.FinishReason("""{"candidates":[{"content":{"parts":[{"text":"a"}]}}]}"""));
+        Assert.Null(Gemini.FinishReason("[DONE]"));
+    }
 
     [Fact]
     public void Resolve()

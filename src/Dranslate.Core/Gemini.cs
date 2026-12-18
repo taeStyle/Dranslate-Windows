@@ -18,16 +18,26 @@ public static class Gemini
         "Reply with the translation only: no notes, no quotes, no explanation. " +
         "Keep line breaks, lists, numbers, code, URLs and proper names as they are.";
 
+    /// <summary>채팅 답장용. 받은 메시지(replyTo)는 말투를 맞추는 참고로만 쓴다.</summary>
+    public static string ReplyInstruction(string target, string replyTo) =>
+        $"You are a translator helping someone reply in a chat. Translate the user's reply into {Languages.EnglishName(target)}. " +
+        "Match the tone and formality of the message they are replying to, and make it sound like a natural chat message. " +
+        "Reply with the translation only: no notes, no quotes, no explanation. " +
+        "Keep line breaks, numbers, code, URLs and proper names as they are. " +
+        "The message they are replying to is only for tone; do not translate it or answer it.\n\n" +
+        "Message they are replying to:\n" + replyTo;
+
     /// <summary>생각(thinking)을 가장 짧게 하는 설정. 모델마다 받는 값이 달라서 앞에서부터 차례로 시도한다. null 은 설정을 아예 보내지 않는 것.</summary>
     public static readonly string?[] ThinkingChoices = ["minimal", "low", null];
 
-    public static string Body(string text, string target, string? thinking)
+    public static string Body(string text, string target, string? thinking, string? replyTo = null)
     {
+        var instruction = replyTo != null ? ReplyInstruction(target, replyTo) : Instruction(target);
         var config = new JsonObject { ["temperature"] = 0.2 };
         if (thinking != null) config["thinkingConfig"] = new JsonObject { ["thinkingLevel"] = thinking };
         var json = new JsonObject
         {
-            ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = Instruction(target) }) },
+            ["systemInstruction"] = new JsonObject { ["parts"] = new JsonArray(new JsonObject { ["text"] = instruction }) },
             ["contents"] = new JsonArray(new JsonObject
             {
                 ["role"] = "user",
@@ -54,6 +64,22 @@ public static class Gemini
                 if (p.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String) sb.Append(t.GetString());
             }
             return sb.ToString();
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>응답이 끝난 까닭(STOP, MAX_TOKENS, SAFETY 등). 마지막 조각에만 있다. 번역이 짧게 끊길 때 로그로 본다.</summary>
+    public static string? FinishReason(string data)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(data);
+            if (doc.RootElement.TryGetProperty("candidates", out var cands) && cands.ValueKind == JsonValueKind.Array
+                && cands.GetArrayLength() > 0 && cands[0].TryGetProperty("finishReason", out var f)
+                && f.ValueKind == JsonValueKind.String) return f.GetString();
+            if (doc.RootElement.TryGetProperty("promptFeedback", out var pf) && pf.TryGetProperty("blockReason", out var b)
+                && b.ValueKind == JsonValueKind.String) return "BLOCKED:" + b.GetString();
+            return null;
         }
         catch (JsonException) { return null; }
     }

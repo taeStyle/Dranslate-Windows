@@ -82,6 +82,12 @@
                            Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" />
             </Grid>
         </ControlTemplate>
+        <!-- 읽기 전용 글 상자(번역문, 옮긴 답장): 테두리 없이 글만, 넘치면 얇은 막대 -->
+        <ControlTemplate x:Key="PlainText" TargetType="TextBox">
+            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          Template="{StaticResource ThinScroll}" />
+        </ControlTemplate>
     </Window.Resources>
 
     <Grid>
@@ -122,6 +128,10 @@
         <Rectangle Grid.Row="1" Fill="{DynamicResource Line}" />
 
         <Grid Grid.Row="2" Margin="16,12,10,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <StackPanel x:Name="BusyPanel" Orientation="Horizontal" VerticalAlignment="Top">
                 <ProgressBar IsIndeterminate="True" Width="48" Height="4" VerticalAlignment="Center" />
                 <TextBlock x:Name="BusyText" Foreground="{DynamicResource Sub}" FontSize="13" Margin="8,0,0,0" />
@@ -135,21 +145,44 @@
                      Foreground="{DynamicResource Fg}" Background="Transparent" BorderThickness="0"
                      SelectionBrush="{DynamicResource Select}" SelectionOpacity="0.6"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                     IsInactiveSelectionHighlightEnabled="True" SelectionChanged="Result_SelectionChanged">
-                <TextBox.Template>
-                    <ControlTemplate TargetType="TextBox">
-                        <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
-                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                      Template="{StaticResource ThinScroll}" />
-                    </ControlTemplate>
-                </TextBox.Template>
-            </TextBox>
+                     IsInactiveSelectionHighlightEnabled="True" SelectionChanged="Result_SelectionChanged"
+                     Template="{StaticResource PlainText}" />
+
+            <!-- 답장 쓰기: 내가 쓴 답장을 받은 메시지의 언어로 옮긴다. 처음에는 접혀 있다. -->
+            <StackPanel x:Name="ReplyPanel" Grid.Row="1" Visibility="Collapsed" Margin="0,10,6,0">
+                <Rectangle Height="1" Fill="{DynamicResource Line}" Margin="0,0,0,10" />
+                <TextBlock x:Name="ReplyHint" Foreground="{DynamicResource Sub}" FontSize="12" TextWrapping="Wrap"
+                           Margin="0,0,0,6" />
+                <TextBox x:Name="ReplyBox" FontSize="13" TextWrapping="Wrap" AcceptsReturn="True"
+                         MinHeight="34" MaxHeight="100" VerticalScrollBarVisibility="Auto"
+                         HorizontalScrollBarVisibility="Disabled" TextChanged="ReplyBox_TextChanged" />
+                <DockPanel Margin="0,8,0,0">
+                    <Button x:Name="ReplyButton" DockPanel.Dock="Left" Style="{StaticResource Bar}" Click="ReplySend_Click" />
+                    <Button x:Name="ReplyCopyButton" DockPanel.Dock="Right" Style="{StaticResource Bar}"
+                            HorizontalAlignment="Right" Click="ReplyCopy_Click" />
+                    <StackPanel x:Name="ReplyBusyPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <ProgressBar IsIndeterminate="True" Width="40" Height="4" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ReplyBusyText" Foreground="{DynamicResource Sub}" FontSize="12" Margin="8,0,0,0" />
+                    </StackPanel>
+                </DockPanel>
+                <TextBlock x:Name="ReplyError" Foreground="{DynamicResource Warn}" FontSize="12" TextWrapping="Wrap"
+                           Margin="0,8,0,0" />
+                <TextBox x:Name="ReplyResult" IsReadOnly="True" TextWrapping="Wrap" FontSize="14" Margin="0,8,0,0"
+                         MaxHeight="140" Foreground="{DynamicResource Fg}" Background="Transparent" BorderThickness="0"
+                         SelectionBrush="{DynamicResource Select}" SelectionOpacity="0.6"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                         Template="{StaticResource PlainText}" />
+                <TextBlock x:Name="BackText" Foreground="{DynamicResource Sub}" FontSize="11.5" TextWrapping="Wrap"
+                           Margin="0,4,0,0" />
+            </StackPanel>
         </Grid>
 
         <!-- 아래 줄: 어떤 번역을 썼는지 -->
         <DockPanel Grid.Row="3" Margin="12,0,12,0">
             <Button x:Name="FooterLink" DockPanel.Dock="Right" Style="{StaticResource Link}" FontSize="11"
                     VerticalAlignment="Center" Click="Retry_Click" />
+            <Button x:Name="ReplyLink" DockPanel.Dock="Right" Style="{StaticResource Link}" FontSize="11"
+                    VerticalAlignment="Center" Margin="0,0,14,0" Click="Reply_Click" />
             <TextBlock x:Name="FooterText" Foreground="{DynamicResource Sub}" FontSize="11" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" />
         </DockPanel>

@@ -40,18 +40,19 @@ internal static class GeminiClient
 
     /// <summary>번역문이 만들어지는 대로 onText 로 보내고(화면 스레드에서), 다 되면 전체를 돌려준다.
     /// 첫 글자가 늦거나 서버가 잠시 안 되면 다른 Flash-Lite 로 한 번 더 보낸다.</summary>
-    public static async Task<string> TranslateAsync(string text, string target, Action<string> onText, CancellationToken ct)
+    public static async Task<string> TranslateAsync(string text, string target, Action<string> onText, CancellationToken ct,
+                                                    string? replyTo = null)
     {
         var key = KeyStore.Get();
         if (string.IsNullOrEmpty(key)) throw new GeminiException(Gemini.NoKey);
         var model = Model;
         LastModel = model;
-        var a = await TryModelAsync(model, key, text, target, onText, ct);
+        var a = await TryModelAsync(model, key, text, target, onText, ct, replyTo);
         if (a.Slow && Gemini.Fallback(model, App.Settings.GeminiModels) is { } other)
         {
             App.Log($"gemini: {model} slow or busy, trying {other}");
             LastModel = other;
-            var b = await TryModelAsync(other, key, text, target, onText, ct);
+            var b = await TryModelAsync(other, key, text, target, onText, ct, replyTo);
             if (b.Text != null) return b.Text;
             throw b.Error!;
         }
@@ -60,7 +61,7 @@ internal static class GeminiClient
     }
 
     private static async Task<Attempt> TryModelAsync(string model, string key, string text, string target,
-                                                     Action<string> onText, CancellationToken ct)
+                                                     Action<string> onText, CancellationToken ct, string? replyTo)
     {
         var path = $"models/{model}:streamGenerateContent?alt=sse";
         var clock = Stopwatch.StartNew();
@@ -85,7 +86,7 @@ internal static class GeminiClient
             HttpResponseMessage resp;
             try
             {
-                resp = await Http.SendAsync(Request(path, key, Gemini.Body(text, target, Gemini.ThinkingChoices[i])),
+                resp = await Http.SendAsync(Request(path, key, Gemini.Body(text, target, Gemini.ThinkingChoices[i], replyTo)),
                                             HttpCompletionOption.ResponseHeadersRead, first.Token);
             }
             catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
@@ -120,6 +121,7 @@ internal static class GeminiClient
                     App.SaveSettings();
                 }
                 var sb = new StringBuilder();
+                string? finish = null;
                 try
                 {
                     using var stream = await resp.Content.ReadAsStreamAsync(first.Token);
@@ -128,6 +130,7 @@ internal static class GeminiClient
                     {
                         if (!line.StartsWith("data:")) continue;
                         var piece = Gemini.Chunk(line[5..]);
+                        finish = Gemini.FinishReason(line[5..]) ?? finish;
                         if (piece.Length == 0) continue;
                         if (sb.Length == 0)
                         {
@@ -144,7 +147,7 @@ internal static class GeminiClient
                     App.Log($"gemini: {model} stream stopped after {clock.ElapsedMilliseconds} ms, {sb.Length} chars ({e.GetType().Name})");
                     if (sb.Length == 0) return new Attempt(null, NetworkError(e, ct), e is OperationCanceledException);
                 }
-                App.Log($"gemini: {model} done at {clock.ElapsedMilliseconds} ms, {sb.Length} chars");
+                App.Log($"gemini: {model} done at {clock.ElapsedMilliseconds} ms, {sb.Length} chars, finish={finish ?? "-"}");
                 var t = sb.ToString().Trim();
                 if (t.Length == 0) return new Attempt(null, new GeminiException(Gemini.Empty), false);
                 return new Attempt(t, null, false);
