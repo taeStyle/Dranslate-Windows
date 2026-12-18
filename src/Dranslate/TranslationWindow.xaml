@@ -172,8 +172,6 @@
                          SelectionBrush="{DynamicResource Select}" SelectionOpacity="0.6"
                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                          Template="{StaticResource PlainText}" />
-                <TextBlock x:Name="BackText" Foreground="{DynamicResource Sub}" FontSize="11.5" TextWrapping="Wrap"
-                           Margin="0,4,0,0" />
             </StackPanel>
         </Grid>
 

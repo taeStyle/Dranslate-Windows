@@ -29,10 +29,9 @@ public partial class TranslationWindow : Window
     private DateTime lastResize = DateTime.MinValue;
     private bool updatingTarget;
 
-    // 답장 쓰기. 받은 메시지(source)의 언어(sourceLang)로 옮기고, 내 언어(target)로 되돌려 보인다.
+    // 답장 쓰기. 받은 메시지(source)의 언어(sourceLang)와 말투로 옮겨 복사한다.
     private bool replying;
     private string replyResult = "";
-    private string replyBack = "";
     private string? replyError;
     private bool replyBusy;
     private int replySerial;
@@ -229,8 +228,6 @@ public partial class TranslationWindow : Window
         ReplyError.Visibility = replyError != null ? Visibility.Visible : Visibility.Collapsed;
         if (ReplyResult.Text != replyResult) ReplyResult.Text = replyResult;
         ReplyResult.Visibility = replyResult.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        BackText.Text = replyBack.Length > 0 ? T("되돌려 보면: ", "Back-translated: ") + replyBack : "";
-        BackText.Visibility = replyBack.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void FillTargets()
@@ -391,7 +388,7 @@ public partial class TranslationWindow : Window
     {
         CancelReply();
         replying = false;
-        replyResult = ""; replyBack = ""; replyError = null;
+        replyResult = ""; replyError = null;
         lastSent = "";
         if (copied == "reply") copied = null;
         ReplyBox.Text = "";
@@ -440,8 +437,7 @@ public partial class TranslationWindow : Window
         CancelReply();
         var my = replySerial;
         var to = sourceLang;
-        var back = target;
-        replyResult = ""; replyBack = ""; replyError = null; replyBusy = true;
+        replyResult = ""; replyError = null; replyBusy = true;
         if (copied == "reply") copied = null;
         RefreshReply();
         Layout();
@@ -475,19 +471,6 @@ public partial class TranslationWindow : Window
 
         // 채팅 창에 바로 붙여 넣을 수 있게 복사해 둔다(붙여 넣기는 사용자가 한다)
         Copy("reply", replyResult, 4000);
-        RefreshReply();
-        Layout();
-
-        // 뜻이 맞게 옮겨졌는지 내 언어로 되돌려 보인다. 안 되면 조용히 넘어간다.
-        try
-        {
-            var b = await GeminiClient.TranslateAsync(replyResult, back, _ => { }, c.Token);
-            if (my != replySerial) return;
-            replyBack = b.Trim();
-            App.Log($"reply: back to {back} in {clock.ElapsedMilliseconds} ms");
-        }
-        catch (GeminiException e) { App.Log("reply: back-translation failed: " + e.Message); return; }
-        catch (OperationCanceledException) { return; }
         RefreshReply();
         Layout();
     }
