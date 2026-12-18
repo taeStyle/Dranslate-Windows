@@ -7,8 +7,8 @@ namespace Dranslate.Core;
 
 public static class Gemini
 {
-    /// <summary>모델을 따로 고르지 않으면(auto) 가장 빠른 Flash-Lite 를 쓴다. 목록을 아직 못 받았으면 이 이름을 쓴다.</summary>
-    public const string DefaultModel = "gemini-flash-latest";
+    /// <summary>모델을 따로 고르지 않으면(auto) 가장 빠른 Flash-Lite 를 쓴다. 목록을 아직 못 받았으면 이 별명(늘 최신 Flash-Lite)을 쓴다.</summary>
+    public const string DefaultModel = "gemini-flash-lite-latest";
     public const string Auto = "auto";
     public const string Base = "https://generativelanguage.googleapis.com/v1beta";
     public const string KeyPage = "https://aistudio.google.com/apikey";
@@ -68,38 +68,62 @@ public static class Gemini
         return string.IsNullOrEmpty(t) ? null : t;
     }
 
-    /// <summary>설정에서 고른 모델. auto 면 목록에서 가장 새 Flash-Lite(가장 빠름), 없으면 가장 새 Flash.</summary>
+    public static bool IsLite(string m) => m.Contains("flash-lite");
+    public static bool IsPreview(string m) => m.Contains("preview");
+
+    /// <summary>설정에서 고른 모델. auto 면 가장 새 안정판 Flash-Lite(가장 빠름), 없으면 시험판 Flash-Lite,
+    /// 그다음 안정판 Flash, 끝으로 최신 Flash-Lite 별명.</summary>
     public static string Resolve(string choice, IReadOnlyList<string> available)
     {
         if (choice != Auto) return choice;
-        var stable = available.Where(m => !m.Contains("latest")).ToList();
-        return stable.FirstOrDefault(m => m.Contains("flash-lite")) ?? stable.FirstOrDefault() ?? DefaultModel;
+        var named = available.Where(m => !m.Contains("latest")).OrderByDescending(Version).ToList();
+        return named.FirstOrDefault(m => IsLite(m) && !IsPreview(m))
+            ?? named.FirstOrDefault(IsLite)
+            ?? named.FirstOrDefault(m => !IsPreview(m))
+            ?? DefaultModel;
     }
 
-    /// <summary>모델 목록에서 번역에 쓸 만한 것(글을 만들 수 있는 Flash 계열, 시험판·이미지·음성 제외)만 골라 새것부터 늘어놓는다.</summary>
+    /// <summary>번역이 늦을 때 한 번 바꿔 보낼 모델: 지금 것이 아닌 Flash-Lite(안정판·새것 먼저), 없으면 최신 Flash-Lite 별명.
+    /// 바꿀 것이 없으면 null.</summary>
+    public static string? Fallback(string current, IReadOnlyList<string> available) =>
+        available.Where(m => IsLite(m) && m != current && !m.Contains("latest"))
+            .OrderBy(IsPreview).ThenByDescending(Version).FirstOrDefault()
+        ?? (current == DefaultModel ? null : DefaultModel);
+
+    /// <summary>모델 목록에서 번역에 쓸 만한 것(글을 만들 수 있는 Flash 계열, 이미지·음성·실험판 제외)만 골라 늘어놓는다.
+    /// 안정판을 새것부터 먼저, 시험판(preview)은 그 뒤에 둔다. 별명(latest)은 빼고 설정 창이 따로 보여 준다.</summary>
     public static List<string> UsableModels(string data)
+        => UsableModels([data]);
+
+    /// <summary>여러 쪽으로 나뉜 모델 목록을 합쳐서 고른다.</summary>
+    public static List<string> UsableModels(IEnumerable<string> pages)
     {
-        string[] skip = ["preview", "exp", "image", "tts", "audio", "live", "thinking", "embedding", "vision"];
+        string[] skip = ["exp", "image", "tts", "audio", "live", "thinking", "embedding", "vision", "latest"];
         var names = new HashSet<string>();
-        try
+        foreach (var data in pages)
         {
-            using var doc = JsonDocument.Parse(data);
-            if (!doc.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array) return [];
-            foreach (var m in models.EnumerateArray())
+            try
             {
-                if (!m.TryGetProperty("supportedGenerationMethods", out var methods) || methods.ValueKind != JsonValueKind.Array
-                    || !methods.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == "generateContent")) continue;
-                if (!m.TryGetProperty("name", out var nm) || nm.ValueKind != JsonValueKind.String) continue;
-                var n = nm.GetString()!.Replace("models/", "");
-                if (!n.Contains("flash") || skip.Any(n.Contains)) continue;
-                names.Add(n);
+                using var doc = JsonDocument.Parse(data);
+                if (!doc.RootElement.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array) continue;
+                foreach (var m in models.EnumerateArray())
+                {
+                    if (!m.TryGetProperty("supportedGenerationMethods", out var methods) || methods.ValueKind != JsonValueKind.Array
+                        || !methods.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == "generateContent")) continue;
+                    if (!m.TryGetProperty("name", out var nm) || nm.ValueKind != JsonValueKind.String) continue;
+                    var n = nm.GetString()!.Replace("models/", "");
+                    if (!n.Contains("flash") || skip.Any(n.Contains)) continue;
+                    names.Add(n);
+                }
             }
+            catch (JsonException) { }
         }
-        catch (JsonException) { return []; }
         var list = names.ToList();
         list.Sort((a, b) =>
         {
-            // 숫자가 큰(새) 모델이 먼저, 같은 세대면 lite 가 아닌 쪽이 먼저
+            // 안정판이 먼저, 숫자가 큰(새) 모델이 먼저, 같은 세대면 lite 가 아닌 쪽이 먼저
+            var pa = IsPreview(a); var pb = IsPreview(b);
+            if (pa != pb) return pa ? 1 : -1;
             var va = Version(a); var vb = Version(b);
             if (va != vb) return vb.CompareTo(va);
             var la = a.Contains("lite"); var lb = b.Contains("lite");
@@ -107,6 +131,18 @@ public static class Gemini
             return string.CompareOrdinal(a, b);
         });
         return list;
+    }
+
+    /// <summary>모델 목록 응답에 다음 쪽이 있으면 그 표시(nextPageToken), 없으면 null.</summary>
+    public static string? NextPageToken(string data)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(data);
+            return doc.RootElement.TryGetProperty("nextPageToken", out var t) && t.ValueKind == JsonValueKind.String
+                   && t.GetString() is { Length: > 0 } s ? s : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     public static double Version(string name)
@@ -143,8 +179,8 @@ public static class Gemini
     }
 
     public static string NoKey => T("Gemini 키가 없어요. 설정에서 키를 넣어 주세요.", "No Gemini key yet. Add one in Settings.");
-    public static string Timeout => T("Gemini 응답이 너무 늦어요. 설정에서 더 빠른 모델(Flash-Lite)을 골라 보세요.",
-                                      "Gemini is taking too long. Pick a faster model (Flash-Lite) in Settings.");
+    public static string Timeout => T("Gemini 응답이 너무 늦어요. 구글 서버가 붐비는 것 같아요. 잠시 뒤 '다시 번역'을 눌러 보세요.",
+                                      "Gemini is taking too long; Google's servers seem busy. Try 'Translate again' in a moment.");
     public static string Offline => T("인터넷에 연결되어 있지 않아 Gemini를 쓸 수 없어요.", "Can't reach Gemini. Check your internet connection.");
     public static string Empty => T("Gemini가 번역문을 돌려주지 않았어요. 다시 해 보세요.", "Gemini returned no translation. Try again.");
 }

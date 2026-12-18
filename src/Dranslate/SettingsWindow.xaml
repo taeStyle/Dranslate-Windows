@@ -78,8 +78,10 @@
                     </TextBlock>
                     <DockPanel Margin="0,12,0,0">
                         <ComboBox x:Name="ModelBox" DockPanel.Dock="Right" MinWidth="230" SelectionChanged="Model_Changed" />
+                        <Button x:Name="RefreshButton" DockPanel.Dock="Right" Margin="0,0,8,0" Click="Refresh_Click" />
                         <TextBlock x:Name="ModelLabel" Style="{StaticResource Label}" />
                     </DockPanel>
+                    <TextBlock x:Name="ModelState" Style="{StaticResource Note}" Margin="0,6,0,0" HorizontalAlignment="Right" />
                     <TextBlock x:Name="PrivacyNote" Style="{StaticResource Note}" Margin="0,12,0,0" />
                     <Rectangle Height="1" Fill="{DynamicResource Line}" Margin="0,12" />
                     <TextBlock x:Name="WhyHead" FontWeight="SemiBold" FontSize="12" />

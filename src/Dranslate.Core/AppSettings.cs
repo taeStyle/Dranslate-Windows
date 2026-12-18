@@ -30,6 +30,13 @@ public sealed class AppSettings
     public string GeminiModel { get; set; } = Gemini.Auto;
     public List<string> GeminiModels { get; set; } = [];
 
+    /// <summary>모델 목록을 마지막으로 받은 때(UTC). 오래되면 앱이 다시 받는다.</summary>
+    public DateTime? ModelsCheckedAt { get; set; }
+
+    /// <summary>목록이 비었거나 7일이 지났으면 다시 받는다.</summary>
+    public bool ModelsStale(DateTime nowUtc) =>
+        GeminiModels.Count == 0 || ModelsCheckedAt is not { } t || nowUtc - t > TimeSpan.FromDays(7);
+
     public Shortcut Shortcut { get; set; } = Shortcut.Standard;
     public bool ShortcutOn { get; set; } = true;
 

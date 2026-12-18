@@ -178,6 +178,7 @@ public class SettingsTests
             {
                 DragMode = DragMode.Instant, Target = "ja", ShortcutOn = false,
                 Shortcut = new Shortcut(0x54, Shortcut.Control | Shortcut.Shift), GeminiModels = ["gemini-3.8-flash"],
+                ModelsCheckedAt = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc),
             };
             s.Thinking["gemini-3.8-flash"] = 1;
             s.Save(path);
@@ -189,8 +190,20 @@ public class SettingsTests
             Assert.Equal(s.Shortcut, back.Shortcut);
             Assert.Equal(["gemini-3.8-flash"], back.GeminiModels);
             Assert.Equal(1, back.Thinking["gemini-3.8-flash"]);
+            Assert.Equal(s.ModelsCheckedAt, back.ModelsCheckedAt);
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void ModelsStale()
+    {
+        var now = new DateTime(2026, 12, 18, 0, 0, 0, DateTimeKind.Utc);
+        Assert.True(new AppSettings().ModelsStale(now));                                             // 목록이 없으면 받는다
+        Assert.True(new AppSettings { GeminiModels = ["a"] }.ModelsStale(now));                       // 받은 때를 모르면 받는다
+        Assert.False(new AppSettings { GeminiModels = ["a"], ModelsCheckedAt = now.AddDays(-2) }.ModelsStale(now));
+        Assert.True(new AppSettings { GeminiModels = ["a"], ModelsCheckedAt = now.AddDays(-8) }.ModelsStale(now));
+        Assert.True(new AppSettings { ModelsCheckedAt = now }.ModelsStale(now));                     // 받았어도 비었으면 다시
     }
 
     [Fact]
@@ -237,8 +250,35 @@ public class GeminiTests
         string[] avail = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-flash-latest"];
         Assert.Equal("gemini-3.5-flash-lite", Gemini.Resolve("auto", avail));         // 자동이면 가장 새 Flash-Lite
         Assert.Equal("gemini-3.8-flash", Gemini.Resolve("auto", ["gemini-3.8-flash"])); // Lite 가 없으면 Flash
-        Assert.Equal("gemini-flash-latest", Gemini.Resolve("auto", []));               // 목록이 없으면 최신 Flash 별명
+        Assert.Equal("gemini-flash-lite-latest", Gemini.Resolve("auto", []));          // 목록이 없으면 최신 Flash-Lite 별명
         Assert.Equal("gemini-3.8-flash", Gemini.Resolve("gemini-3.8-flash", avail));   // 직접 고른 모델은 그대로
+        // 순서와 상관없이 가장 새 안정판 Lite, 시험판 Lite 보다 안정판 Lite
+        Assert.Equal("gemini-3.5-flash-lite",
+            Gemini.Resolve("auto", ["gemini-3.1-flash-lite", "gemini-3.9-flash-lite-preview", "gemini-3.5-flash-lite"]));
+        Assert.Equal("gemini-3.9-flash-lite-preview", Gemini.Resolve("auto", ["gemini-3.9-flash-lite-preview", "gemini-3.8-flash"]));
+        Assert.Equal("gemini-3.8-flash", Gemini.Resolve("auto", ["gemini-4-flash-preview", "gemini-3.8-flash"]));
+        Assert.Equal("gemini-flash-lite-latest", Gemini.Resolve("auto", ["gemini-4-flash-preview"]));
+    }
+
+    [Fact]
+    public void ModelPages()
+    {
+        const string p1 = """{"models":[{"name":"models/gemini-3.1-flash-lite","supportedGenerationMethods":["generateContent"]}],"nextPageToken":"abc"}""";
+        const string p2 = """{"models":[{"name":"models/gemini-3.5-flash-lite","supportedGenerationMethods":["generateContent"]}]}""";
+        Assert.Equal("abc", Gemini.NextPageToken(p1));
+        Assert.Null(Gemini.NextPageToken(p2));
+        Assert.Null(Gemini.NextPageToken("junk"));
+        Assert.Equal(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"], Gemini.UsableModels([p1, p2])); // 두 쪽을 합친다
+    }
+
+    [Fact]
+    public void Fallback()
+    {
+        string[] avail = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.9-flash-lite-preview"];
+        Assert.Equal("gemini-3.1-flash-lite", Gemini.Fallback("gemini-3.5-flash-lite", avail));   // 다른 안정판 Lite
+        Assert.Equal("gemini-3.5-flash-lite", Gemini.Fallback("gemini-3.8-flash", avail));
+        Assert.Equal("gemini-flash-lite-latest", Gemini.Fallback("gemini-3.5-flash-lite", ["gemini-3.5-flash-lite"]));
+        Assert.Null(Gemini.Fallback("gemini-flash-lite-latest", []));                              // 바꿀 것이 없다
     }
 
     [Fact]
@@ -259,9 +299,13 @@ public class GeminiTests
          {"name":"models/gemini-3-flash-preview","supportedGenerationMethods":["generateContent"]},
          {"name":"models/gemini-3.8-flash-image","supportedGenerationMethods":["generateContent"]},
          {"name":"models/gemini-3.5-pro","supportedGenerationMethods":["generateContent"]},
+         {"name":"models/gemini-flash-lite-latest","supportedGenerationMethods":["generateContent"]},
+         {"name":"models/gemini-3.8-flash-preview-tts","supportedGenerationMethods":["generateContent"]},
          {"name":"models/text-embedding-004","supportedGenerationMethods":["embedContent"]}]}
         """;
-        Assert.Equal(["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-2.5-flash"], Gemini.UsableModels(list));
+        // 안정판 새것부터, 시험판은 뒤에. 이미지·음성·별명·Pro 는 뺀다.
+        Assert.Equal(["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-2.5-flash", "gemini-3-flash-preview"],
+            Gemini.UsableModels(list));
     }
 
     [Fact]

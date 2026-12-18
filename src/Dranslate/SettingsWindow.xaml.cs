@@ -21,6 +21,8 @@ public partial class SettingsWindow : Window
         SourceInitialized += (_, _) => Theme.Decorate(this);
         KeyBox.PasswordChanged += (_, _) => UpdateKeyButton();
         Load();
+        // 목록을 아직 못 받았으면 창을 열 때 받아 온다
+        Loaded += async (_, _) => { if (S.GeminiModels.Count == 0) await RefreshModels(); };
     }
 
     private static AppSettings S => App.Settings;
@@ -82,13 +84,40 @@ public partial class SettingsWindow : Window
     private void FillModels()
     {
         ModelBox.Items.Clear();
-        ModelBox.Items.Add(new ComboBoxItem { Content = T("자동: 가장 빠른 모델 (추천)", "Auto: fastest model (recommended)"), Tag = Gemini.Auto });
+        var auto = Gemini.Resolve(Gemini.Auto, S.GeminiModels);
+        ModelBox.Items.Add(new ComboBoxItem { Content = T("자동: 가장 빠른 모델 (추천)", "Auto: fastest model (recommended)"), Tag = Gemini.Auto, ToolTip = auto });
+        ModelBox.Items.Add(new ComboBoxItem { Content = T("늘 최신 Flash-Lite", "Always the newest Flash-Lite") + $" ({Gemini.DefaultModel})", Tag = Gemini.DefaultModel });
         foreach (var m in S.GeminiModels.Where(m => !m.Contains("latest")))
-            ModelBox.Items.Add(new ComboBoxItem { Content = m, Tag = m });
-        if (S.GeminiModel != Gemini.Auto && !S.GeminiModels.Contains(S.GeminiModel))
+            ModelBox.Items.Add(new ComboBoxItem { Content = Gemini.IsPreview(m) ? m + T(" (시험판)", " (preview)") : m, Tag = m });
+        if (!ModelBox.Items.Cast<ComboBoxItem>().Any(i => (string)i.Tag == S.GeminiModel))
             ModelBox.Items.Add(new ComboBoxItem { Content = S.GeminiModel, Tag = S.GeminiModel });
         ModelBox.SelectedItem = ModelBox.Items.Cast<ComboBoxItem>().First(i => (string)i.Tag == S.GeminiModel);
+        RefreshButton.Content = T("목록 새로고침", "Refresh list");
+        RefreshButton.IsEnabled = KeyStore.Has && !checking;
+        ModelState.Text = S.GeminiModels.Count == 0
+            ? T("모델 목록을 아직 받지 못했어요.", "The model list hasn't been loaded yet.")
+            : T($"모델 {S.GeminiModels.Count}개 · 자동이면 {auto}", $"{S.GeminiModels.Count} models · Auto uses {auto}");
     }
+
+    /// <summary>저장된 키로 모델 목록을 다시 받는다.</summary>
+    private async Task RefreshModels()
+    {
+        if (checking || !KeyStore.Has) return;
+        checking = true;
+        RefreshButton.IsEnabled = false;
+        ModelState.Text = T("모델 목록을 받는 중…", "Loading the model list…");
+        string? problem = null;
+        try { await GeminiClient.RefreshModelsAsync(); }
+        catch (GeminiException ex) { problem = ex.Message; }
+        finally { checking = false; }
+        loading = true;
+        FillModels();
+        loading = false;
+        UpdateKeyButton();
+        if (problem != null) ModelState.Text = problem;
+    }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshModels();
 
     private void ShowKeyStatus()
     {
@@ -233,6 +262,7 @@ public partial class SettingsWindow : Window
             var list = await GeminiClient.CheckAsync(k);
             KeyStore.Set(k);
             S.GeminiModels = list;
+            S.ModelsCheckedAt = DateTime.UtcNow;
             App.SaveSettings();
             loading = true;
             FillModels();

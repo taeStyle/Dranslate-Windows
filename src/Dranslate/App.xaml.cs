@@ -99,6 +99,14 @@ public partial class App : Application
 
         MakeTray();
 
+        // 모델 목록이 없거나 오래됐으면 조용히 다시 받는다. 목록이 없으면 '자동'이 가장 빠른 모델을 고를 수 없다.
+        if (KeyStore.Has && Settings.ModelsStale(DateTime.UtcNow))
+            _ = Dispatcher.InvokeAsync(async () =>
+            {
+                try { await GeminiClient.RefreshModelsAsync(); }
+                catch (GeminiException ex) { Log("models: refresh failed: " + ex.Message); }
+            });
+
         // 개발할 때: --try "글" 로 화면 가운데 글을 번역해 본다. --at X,Y 를 주면 그 점이 있는 모니터에서.
         var args = e.Args;
         var i = Array.IndexOf(args, "--try");

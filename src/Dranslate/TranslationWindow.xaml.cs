@@ -103,7 +103,7 @@ public partial class TranslationWindow : Window
         var c = cts = new CancellationTokenSource();
         try
         {
-            var r = await GeminiClient.TranslateAsync(source, target, partial =>
+            var task = GeminiClient.TranslateAsync(source, target, partial =>
             {
                 if (my != serial) return;
                 result = partial;
@@ -112,6 +112,8 @@ public partial class TranslationWindow : Window
                 // 창 크기는 너무 자주 바꾸지 않는다
                 if ((DateTime.Now - lastResize).TotalMilliseconds > 200) { lastResize = DateTime.Now; Layout(); }
             }, c.Token);
+            Refresh(); // 아래 줄에 이번에 쓰는 모델을 보인다
+            var r = await task;
             if (my != serial) return;
             result = r;
             busy = false;
@@ -158,7 +160,8 @@ public partial class TranslationWindow : Window
             ResultBox.ScrollToHome();
         }
 
-        FooterText.Text = "Gemini · " + GeminiClient.Model;
+        // 번역 중이거나 끝났으면 실제로 쓴 모델(늦어서 바꿨을 수 있다)
+        FooterText.Text = "Gemini · " + (GeminiClient.LastModel ?? GeminiClient.Model);
         FooterLink.Content = T("다시 번역", "Translate again");
         FooterLink.Visibility = source.Length > 0 && !busy ? Visibility.Visible : Visibility.Collapsed;
     }
