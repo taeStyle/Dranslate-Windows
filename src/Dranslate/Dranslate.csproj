@@ -13,7 +13,7 @@
     <AssemblyName>Dranslate</AssemblyName>
     <RootNamespace>Dranslate</RootNamespace>
     <Product>Dranslate</Product>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
     <Copyright>MIT License</Copyright>
     <!-- WPF Fluent 테마(ThemeMode)는 아직 시험 기능이라 경고를 끈다 -->
     <NoWarn>$(NoWarn);WPF0001;WFO0003</NoWarn>
